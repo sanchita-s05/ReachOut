@@ -25,8 +25,15 @@ export function ToastContainer() {
                   : 'border-[#C6E0DC] bg-white text-[#141619]'
             }`}
           >
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#0D6E6E]" />
-            <p className="flex-1 leading-relaxed">{t.message}</p>
+            <Icon
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                isError ? 'text-[#9B3B2B]' : isInfo ? 'text-[#30527D]' : 'text-[#0D6E6E]'
+              }`}
+            />
+            <div className="flex-1 leading-relaxed">
+              {t.title && <p className="font-semibold text-[#141619]">{t.title}</p>}
+              {t.message && <p className={t.title ? 'mt-0.5 text-[#373B47]' : ''}>{t.message}</p>}
+            </div>
             <button
               type="button"
               onClick={() => dismissToast(t.id)}

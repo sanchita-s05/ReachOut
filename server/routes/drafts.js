@@ -9,6 +9,7 @@ import ActivityLog from '../models/ActivityLog.js';
 import { requireWorkspace } from '../middleware/workspaceAuth.js';
 import { sensitiveActionLimiter } from '../middleware/rateLimiter.js';
 import { generateOutreachEmail } from '../services/emailGenerator.js';
+import { buildGmailComposeUrl, buildMailtoUrl } from '../services/emailLinks.js';
 
 const router = Router();
 
@@ -210,11 +211,25 @@ router.patch('/:id', requireWorkspace, async (req, res, next) => {
 
 router.post('/:id/test-send', sensitiveActionLimiter, requireWorkspace, async (req, res, next) => {
   try {
-    const { recipientEmail, confirmed } = req.body || {};
+    const { recipientEmail, confirmed, channel = 'gmail' } = req.body || {};
     const draft = await EmailDraft.findOne({ _id: req.params.id, workspaceId: req.workspaceId })
       .populate('companyId', 'name')
       .populate('founderId', 'name');
     if (!draft) return res.status(404).json({ error: 'Draft not found.' });
+
+    if (!String(draft.subject || '').trim()) {
+      return res.status(400).json({
+        error: 'Subject cannot be empty before preparing a test email.',
+        code: 'EMPTY_SUBJECT',
+      });
+    }
+
+    if (!String(draft.body || '').trim()) {
+      return res.status(400).json({
+        error: 'Email body cannot be empty before preparing a test email.',
+        code: 'EMPTY_BODY',
+      });
+    }
 
     const profile = await CandidateProfile.findOne({ workspaceId: req.workspaceId }).lean();
     if (!profile?.email || !validator.isEmail(profile.email)) {
@@ -234,9 +249,11 @@ router.post('/:id/test-send', sensitiveActionLimiter, requireWorkspace, async (r
 
     if (confirmed !== true) {
       return res.status(400).json({
-        error: 'Explicit confirmation is required before triggering the test-send mail client handoff.',
+        error: 'Explicit confirmation is required before preparing the test email handoff.',
       });
     }
+
+    const safeChannel = channel === 'mailto' ? 'mailto' : 'gmail';
 
     const outreach = await OutreachRecord.findOneAndUpdate(
       {
@@ -269,20 +286,31 @@ router.post('/:id/test-send', sensitiveActionLimiter, requireWorkspace, async (r
       action: 'test_send_handoff',
       entityType: 'OutreachRecord',
       entityId: String(outreach._id),
-      summary: `Recorded test-send mailto handoff to ${profile.email} for ${draft.companyId.name} draft (not sent to founder).`,
+      summary: `Prepared ${safeChannel === 'gmail' ? 'Gmail compose' : 'default mail app'} preview addressed to ${profile.email} for ${draft.companyId.name} draft (not sent to founder).`,
     });
 
-    const mailtoUrl = `mailto:${encodeURIComponent(profile.email)}?subject=${encodeURIComponent(
-      `[TEST] ${draft.subject}`
-    )}&body=${encodeURIComponent(draft.body)}`;
+    const gmailUrl = buildGmailComposeUrl({
+      to: profile.email,
+      subject: draft.subject,
+      body: draft.body,
+    });
+    const mailtoUrl = buildMailtoUrl({
+      to: profile.email,
+      subject: draft.subject,
+      body: draft.body,
+    });
 
     res.json({
       handoffRecorded: true,
+      channel: safeChannel,
       recipientEmail: profile.email,
+      gmailUrl,
       mailtoUrl,
       outreachRecord: outreach,
       notice:
-        'Test-send handoff recorded. Opening your local mail client — this is not an automated delivery confirmation.',
+        safeChannel === 'gmail'
+          ? 'Your test email has been prepared. Review the message in Gmail and click Send when you\'re ready.'
+          : 'Your test email has been prepared in your default email app. Review and send when ready.',
     });
   } catch (err) {
     next(err);

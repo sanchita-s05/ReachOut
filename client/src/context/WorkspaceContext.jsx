@@ -9,12 +9,21 @@ export function WorkspaceProvider({ children }) {
   const [error, setError] = useState('');
   const [toasts, setToasts] = useState([]);
 
-  const notify = useCallback((message, type = 'success') => {
+  const notify = useCallback((messageOrPayload, type = 'success') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+    const payload =
+      typeof messageOrPayload === 'object' && messageOrPayload !== null
+        ? {
+            id,
+            title: messageOrPayload.title || '',
+            message: messageOrPayload.description || messageOrPayload.message || '',
+            type: messageOrPayload.type || type,
+          }
+        : { id, title: '', message: messageOrPayload, type };
+    setToasts((prev) => [...prev, payload]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    }, 5200);
   }, []);
 
   const dismissToast = useCallback((id) => {

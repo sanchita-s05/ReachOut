@@ -7,7 +7,7 @@ import {
   Save,
   CheckCircle2,
   Trash2,
-  Send,
+  Mail,
   ExternalLink,
   Info,
 } from 'lucide-react';
@@ -231,29 +231,44 @@ export default function ComposerPage() {
   };
 
   const openTestSend = async () => {
-    if (!subject.trim() || !body.trim()) {
-      notify('Write or generate an email first.', 'error');
+    if (!subject.trim()) {
+      notify('Add an email subject before opening in Gmail.', 'error');
       return;
     }
-    if (!activeDraftId) {
-      const saved = await handleSaveDraft(draftStatus);
-      if (!saved) return;
+    if (!body.trim()) {
+      notify('Write or generate an email body before opening in Gmail.', 'error');
+      return;
     }
+    const saved = await handleSaveDraft(draftStatus);
+    if (!saved) return;
     setTestModalOpen(true);
   };
 
-  const handleConfirmTestSend = async (userEmail) => {
+  const handleRecordHandoff = async (userEmail, channel = 'gmail') => {
     try {
       setTestSending(true);
       const res = await api.testSendDraft(activeDraftId, {
         recipientEmail: userEmail,
         confirmed: true,
+        channel,
       });
       setTestModalOpen(false);
-      notify(res.notice, 'info');
-      window.location.href = res.mailtoUrl;
+      if (channel === 'gmail') {
+        notify({
+          title: 'Email ready in Gmail',
+          description:
+            "Your test email has been prepared. Review the message in Gmail and click Send when you're ready.",
+          type: 'success',
+        });
+      } else {
+        notify({
+          title: 'Email ready in your mail app',
+          description: res.notice,
+          type: 'info',
+        });
+      }
     } catch (err) {
-      notify(err.message || 'Test send failed.', 'error');
+      notify(err.message || 'Could not prepare test email.', 'error');
     } finally {
       setTestSending(false);
     }
@@ -593,8 +608,8 @@ export default function ComposerPage() {
                 onClick={openTestSend}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#141619] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C303A]"
               >
-                <Send className="h-3.5 w-3.5" />
-                <span>Test send to my email</span>
+                <Mail className="h-3.5 w-3.5" />
+                <span>Open in Gmail</span>
               </button>
             </div>
           </div>
@@ -647,7 +662,7 @@ export default function ComposerPage() {
         onClose={() => setTestModalOpen(false)}
         userEmail={profile?.email || ''}
         draft={{ subject, body }}
-        onConfirmTestSend={handleConfirmTestSend}
+        onRecordHandoff={handleRecordHandoff}
         busy={testSending}
       />
     </div>

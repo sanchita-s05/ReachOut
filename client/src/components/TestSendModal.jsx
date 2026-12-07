@@ -1,13 +1,85 @@
-import { useState } from 'react';
-import { ShieldCheck, ExternalLink, X, AlertTriangle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Mail, ExternalLink, X, AlertTriangle, RefreshCw, Copy } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { buildGmailComposeUrl, buildMailtoUrl } from '../lib/emailLinks.js';
 
-export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTestSend, busy }) {
+export function TestSendModal({ isOpen, onClose, userEmail, draft, onRecordHandoff, busy }) {
   const [confirmed, setConfirmed] = useState(false);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+  const [copiedLongBody, setCopiedLongBody] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setConfirmed(false);
+      setPopupBlocked(false);
+      setCopiedLongBody(false);
+    }
+  }, [isOpen]);
+
+  const cleanEmail = String(userEmail || '').trim();
+  const hasValidUserEmail = Boolean(cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail));
+  const hasSubject = Boolean(draft?.subject?.trim());
+  const hasBody = Boolean(draft?.body?.trim());
+
+  const gmailUrl = useMemo(() => {
+    if (!hasValidUserEmail || !draft) return '';
+    return buildGmailComposeUrl({
+      to: cleanEmail,
+      subject: draft.subject,
+      body: draft.body,
+    });
+  }, [hasValidUserEmail, cleanEmail, draft]);
+
+  const mailtoUrl = useMemo(() => {
+    if (!hasValidUserEmail || !draft) return '';
+    return buildMailtoUrl({
+      to: cleanEmail,
+      subject: draft.subject,
+      body: draft.body,
+    });
+  }, [hasValidUserEmail, cleanEmail, draft]);
 
   if (!isOpen || !draft) return null;
 
-  const hasValidUserEmail = Boolean(userEmail && userEmail.includes('@'));
+  const isLongUrl = gmailUrl.length > 2000;
+
+  const attemptOpenGmail = () => {
+    if (!hasValidUserEmail || !hasSubject || !hasBody || !confirmed) return;
+
+    // Open synchronously inside the user's click event to avoid popup blockers
+    const win = window.open(gmailUrl, '_blank');
+    if (win) {
+      try {
+        win.opener = null;
+      } catch {
+        // Ignore cross-origin opener assignment restrictions
+      }
+    }
+
+    const blocked = !win || win.closed || typeof win.closed === 'undefined';
+    if (blocked) {
+      setPopupBlocked(true);
+      return;
+    }
+
+    setPopupBlocked(false);
+    onRecordHandoff(cleanEmail, 'gmail');
+  };
+
+  const handleFallbackMailto = async () => {
+    if (!hasValidUserEmail || !hasSubject || !hasBody || !confirmed) return;
+    await onRecordHandoff(cleanEmail, 'mailto');
+    window.location.href = mailtoUrl;
+  };
+
+  const handleCopyBody = async () => {
+    try {
+      await navigator.clipboard.writeText(draft.body);
+      setCopiedLongBody(true);
+    } catch {
+      setCopiedLongBody(false);
+    }
+  };
 
   return (
     <div
@@ -20,14 +92,14 @@ export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTest
         <div className="flex items-start justify-between gap-4 border-b border-[#E6E4DD] pb-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EBF4F3] text-[#0D6E6E]">
-              <ShieldCheck className="h-5 w-5" />
+              <Mail className="h-5 w-5" />
             </div>
             <div>
               <h2 id="test-send-title" className="text-base font-semibold text-[#141619]">
-                Test Send Confirmation
+                Open in Gmail
               </h2>
               <p className="text-xs text-[#666A75]">
-                Send a preview draft to your own inbox.
+                Prepare a test draft addressed to your own inbox.
               </p>
             </div>
           </div>
@@ -49,7 +121,7 @@ export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTest
                 <div>
                   <p className="font-medium">No personal email saved yet</p>
                   <p className="mt-1 text-xs leading-relaxed">
-                    Save your email address in your profile before sending a test preview to your inbox.
+                    Save your email address in your profile before opening a test draft in Gmail.
                   </p>
                   <Link
                     to="/profile"
@@ -61,22 +133,77 @@ export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTest
                 </div>
               </div>
             </div>
+          ) : !hasSubject || !hasBody ? (
+            <div className="rounded-lg border border-[#F2CFC7] bg-[#FDF0ED] p-4 text-xs text-[#8B2E1E]">
+              Both subject and email body are required before opening a compose window.
+            </div>
           ) : (
             <>
               <div className="rounded-lg border border-[#E6E4DD] bg-[#FAF9F6] p-3.5 text-xs">
-                <div className="grid grid-cols-[90px_1fr] gap-y-2">
+                <div className="grid grid-cols-[84px_1fr] gap-y-2">
                   <span className="font-medium text-[#666A75]">Recipient:</span>
                   <span className="font-mono font-medium text-[#141619]">
-                    {userEmail} <span className="text-[#0D6E6E]">(your saved address — locked)</span>
+                    {cleanEmail} <span className="text-[#0D6E6E]">(your saved email)</span>
                   </span>
                   <span className="font-medium text-[#666A75]">Subject:</span>
-                  <span className="text-[#141619]">[TEST] {draft.subject}</span>
+                  <span className="break-words text-[#141619]">{draft.subject}</span>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[#E7DAB8] bg-[#FCF9F2] p-3 text-xs leading-relaxed text-[#6E4B10]">
-                Clicking confirm will open your default email app via a prefilled <code>mailto:</code> link and log this action as a <strong>test-send handoff</strong> in your outreach pipeline. It does <strong>not</strong> send an email automatically or contact the founder.
-              </div>
+              {isLongUrl && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E7DAB8] bg-[#FCF9F2] p-3 text-xs text-[#6E4B10]">
+                  <span>
+                    Long email detected. If Gmail truncates part of the body, copy it here and paste directly.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyBody}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#DFC994] bg-white px-2.5 py-1 text-[11px] font-medium text-[#6E4B10] hover:bg-[#FAF6EA]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    <span>{copiedLongBody ? 'Copied' : 'Copy body'}</span>
+                  </button>
+                </div>
+              )}
+
+              {popupBlocked ? (
+                <div className="rounded-lg border border-[#F2CFC7] bg-[#FDF0ED] p-3.5 text-xs text-[#8B2E1E] space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <p className="font-semibold">Browser blocked the Gmail tab</p>
+                      <p className="mt-0.5 leading-relaxed">
+                        Allow pop-ups for this site and retry opening Gmail, or open the draft in your default email application instead.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={attemptOpenGmail}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#0D6E6E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0A5757]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Retry Gmail</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleFallbackMailto}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#8B2E1E]/30 bg-white px-3 py-1.5 text-xs font-medium text-[#8B2E1E] hover:bg-[#FAF5F4]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>Use default email app (mailto:)</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-[#E6E4DD] bg-white p-3 text-xs leading-relaxed text-[#4A4E59]">
+                  This opens Gmail in a new tab with your message prefilled for{' '}
+                  <strong className="text-[#141619]">{cleanEmail}</strong>. If you are not signed in,
+                  Gmail will ask you to sign in first. Review your draft and click Send inside Gmail when ready.
+                </div>
+              )}
 
               <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#2C303A]">
                 <input
@@ -86,32 +213,47 @@ export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTest
                   className="mt-0.5 h-4 w-4 rounded border-[#CFCBC0] accent-[#0D6E6E]"
                 />
                 <span>
-                  I understand this is a test handoff to <strong>{userEmail}</strong> and not an actual founder delivery.
+                  Open test compose preview addressed to <strong>{cleanEmail}</strong>.
                 </span>
               </label>
             </>
           )}
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-[#E6E4DD] pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-[#E6E4DD] bg-white px-3.5 py-2 text-xs font-medium text-[#373B47] hover:bg-[#F5F4F0]"
-          >
-            Cancel
-          </button>
-          {hasValidUserEmail && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E6E4DD] pt-4">
+          {hasValidUserEmail && hasSubject && hasBody ? (
             <button
               type="button"
               disabled={!confirmed || busy}
-              onClick={() => onConfirmTestSend(userEmail)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D6E6E] px-4 py-2 text-xs font-medium text-white hover:bg-[#0A5757] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={handleFallbackMailto}
+              className="text-xs font-medium text-[#5A5D6A] hover:text-[#141619] hover:underline disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>{busy ? 'Recording handoff...' : 'Confirm & open mail client'}</span>
+              Use default email app instead
             </button>
+          ) : (
+            <span />
           )}
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#E6E4DD] bg-white px-3.5 py-2 text-xs font-medium text-[#373B47] hover:bg-[#F5F4F0]"
+            >
+              Cancel
+            </button>
+            {hasValidUserEmail && hasSubject && hasBody && (
+              <button
+                type="button"
+                disabled={!confirmed || busy}
+                onClick={attemptOpenGmail}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D6E6E] px-4 py-2 text-xs font-medium text-white hover:bg-[#0A5757] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>{busy ? 'Preparing...' : 'Open in Gmail'}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

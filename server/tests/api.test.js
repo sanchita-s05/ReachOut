@@ -156,30 +156,112 @@ test('full end-to-end Reachout API workflow, isolation, and demo safety mode', a
   assert.equal(savedDraft.status, 201);
   const draftId = savedDraft.data.draft._id;
 
-  // 8. Demo Safety Mode enforcement: block third-party / founder address
+  // 8. Recipient restriction & edge-case validation on test-send
   const blockedSend = await apiFetch(
     `/api/drafts/${draftId}/test-send`,
     {
       method: 'POST',
-      body: JSON.stringify({ recipientEmail: 'founder@signoz.io', confirmed: true }),
+      body: JSON.stringify({ recipientEmail: 'founder@signoz.io', confirmed: true, channel: 'gmail' }),
     },
     tokenA
   );
   assert.equal(blockedSend.status, 403);
   assert.equal(blockedSend.data.code, 'DEMO_SAFETY_BLOCKED');
 
-  // Allow user's own saved email with explicit confirmation
+  // Reject unconfirmed handoff
+  const unconfirmedSend = await apiFetch(
+    `/api/drafts/${draftId}/test-send`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ recipientEmail: 'rohan.test@example.com', confirmed: false }),
+    },
+    tokenA
+  );
+  assert.equal(unconfirmedSend.status, 400);
+
+  // Reject empty subject / body
+  const emptySubjDraft = await apiFetch(
+    '/api/drafts',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        companyId: signoz._id,
+        founderId,
+        subject: '   ',
+        body: 'Valid body text',
+      }),
+    },
+    tokenA
+  );
+  if (emptySubjDraft.status === 201) {
+    const emptySubjSend = await apiFetch(
+      `/api/drafts/${emptySubjDraft.data.draft._id}/test-send`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ recipientEmail: 'rohan.test@example.com', confirmed: true }),
+      },
+      tokenA
+    );
+    assert.equal(emptySubjSend.status, 400);
+    assert.equal(emptySubjSend.data.code, 'EMPTY_SUBJECT');
+  }
+
+  // Reject when user has no saved email (Workspace B has empty email)
+  const wsBDraft = await apiFetch(
+    '/api/drafts',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        companyId: signoz._id,
+        founderId,
+        subject: 'Test Subject',
+        body: 'Test Body',
+      }),
+    },
+    tokenB
+  );
+  assert.equal(wsBDraft.status, 201);
+  const missingEmailSend = await apiFetch(
+    `/api/drafts/${wsBDraft.data.draft._id}/test-send`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ recipientEmail: 'rohan.test@example.com', confirmed: true }),
+    },
+    tokenB
+  );
+  assert.equal(missingEmailSend.status, 400);
+  assert.equal(missingEmailSend.data.code, 'USER_EMAIL_MISSING');
+
+  // Allow user's own saved email with Gmail compose URL + fallback mailto URL
   const okSend = await apiFetch(
     `/api/drafts/${draftId}/test-send`,
     {
       method: 'POST',
-      body: JSON.stringify({ recipientEmail: 'rohan.test@example.com', confirmed: true }),
+      body: JSON.stringify({ recipientEmail: 'rohan.test@example.com', confirmed: true, channel: 'gmail' }),
     },
     tokenA
   );
   assert.equal(okSend.status, 200);
   assert.equal(okSend.data.handoffRecorded, true);
+  assert.equal(okSend.data.channel, 'gmail');
+  assert.ok(okSend.data.gmailUrl.startsWith('https://mail.google.com/mail/?view=cm&fs=1&'));
+  const gmailParsed = new URL(okSend.data.gmailUrl);
+  assert.equal(gmailParsed.searchParams.get('to'), 'rohan.test@example.com');
+  assert.equal(gmailParsed.searchParams.get('su'), gen.data.generated.subject);
+  assert.equal(gmailParsed.searchParams.get('body'), gen.data.generated.body);
   assert.ok(okSend.data.mailtoUrl.startsWith('mailto:rohan.test%40example.com'));
+
+  // Verify mailto fallback channel also works for user's own email
+  const fallbackSend = await apiFetch(
+    `/api/drafts/${draftId}/test-send`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ recipientEmail: 'rohan.test@example.com', confirmed: true, channel: 'mailto' }),
+    },
+    tokenA
+  );
+  assert.equal(fallbackSend.status, 200);
+  assert.equal(fallbackSend.data.channel, 'mailto');
 
   // 9. Outreach pipeline update, archive, restore
   const listOutreach = await apiFetch('/api/outreach', {}, tokenA);
@@ -216,5 +298,5 @@ test('full end-to-end Reachout API workflow, isolation, and demo safety mode', a
   assert.equal(dash.status, 200);
   assert.equal(dash.data.metrics.savedCompaniesCount, 1);
   assert.equal(dash.data.metrics.draftsCreatedCount, 1);
-  assert.equal(dash.data.metrics.testSendsCount, 1);
+  assert.equal(dash.data.metrics.testSendsCount, 2);
 });
