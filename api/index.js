@@ -6,13 +6,20 @@ import { seedCuratedDatabase } from '../server/seed/seed.js';
 let seededOnce = false;
 
 export default async function handler(req, res) {
-  await connectDB();
-  if (!seededOnce) {
-    const count = await Company.countDocuments({ isUserAdded: false });
-    if (count === 0) {
-      await seedCuratedDatabase();
+  try {
+    await connectDB();
+    if (!seededOnce) {
+      const count = await Company.countDocuments({ isUserAdded: false });
+      if (count === 0) {
+        await seedCuratedDatabase();
+      }
+      seededOnce = true;
     }
-    seededOnce = true;
+    return app(req, res);
+  } catch (err) {
+    console.error('[Vercel API Handler Error]', err);
+    return res.status(500).json({
+      error: err?.message || 'Server initialization failed.',
+    });
   }
-  return app(req, res);
 }
