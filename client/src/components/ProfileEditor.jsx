@@ -156,9 +156,7 @@ export function ProfileEditor({ initialData, onSave, saving, submitLabel = 'Save
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#2C303A]">
-              Your email <span className="text-[#0D6E6E]">(used for demo test-sends)</span>
-            </label>
+            <label className="block text-xs font-medium text-[#2C303A]">Your email</label>
             <input
               type="email"
               value={form.email}

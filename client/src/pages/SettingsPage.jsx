@@ -19,7 +19,7 @@ export default function SettingsPage() {
         ...(profile || {}),
         email: emailInput.trim().toLowerCase(),
       });
-      notify('Saved email address for Demo Safety Mode test-sends.');
+      notify('Saved email address.');
     } catch (err) {
       notify(err.message || 'Invalid email address.', 'error');
     } finally {
@@ -71,14 +71,13 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Email for Demo Safety Mode */}
+      {/* Personal Email for Test-Send Previews */}
       <section className="rounded-xl border border-[#E6E4DD] bg-white p-6">
         <h2 className="text-sm font-semibold text-[#141619]">
-          Personal Email (Demo Safety Mode)
+          Personal Email
         </h2>
         <p className="mt-1 text-xs text-[#5A5D6A]">
-          Reachout blocks outbound founder emails in demo mode. Test-send drafts can only open a
-          local <code>mailto:</code> handoff addressed to this saved email.
+          Test-send previews open in your local email client addressed to this saved email.
         </p>
 
         <form onSubmit={handleSaveEmail} className="mt-4 flex flex-wrap items-center gap-3">

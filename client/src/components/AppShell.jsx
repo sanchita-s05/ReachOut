@@ -8,7 +8,6 @@ import {
   Kanban,
   UserCircle,
   Settings,
-  ShieldAlert,
   Menu,
   X,
   Upload,
@@ -34,19 +33,9 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#141619]">
-      {/* Demo safety mode banner */}
-      <div className="border-b border-[#E7DAB8] bg-[#FCF9F2] px-4 py-2 text-center text-xs text-[#6E4B10]">
-        <div className="mx-auto flex max-w-7xl items-center justify-center gap-2">
-          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#B45309]" />
-          <span className="font-medium">
-            Demo safety mode: Emails can only be test-sent to your own address. Founder outreach is disabled.
-          </span>
-        </div>
-      </div>
-
       <div className="mx-auto flex max-w-[1440px]">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E6E4DD] lg:bg-white lg:min-h-[calc(100vh-33px)]">
+        <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E6E4DD] lg:bg-white lg:min-h-screen">
           <div className="flex h-14 items-center justify-between border-b border-[#E6E4DD] px-5">
             <Link to="/" className="focus:outline-none">
               <ReachoutLogo />

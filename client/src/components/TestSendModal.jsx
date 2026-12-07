@@ -19,15 +19,15 @@ export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTest
       <div className="w-full max-w-lg rounded-xl border border-[#E6E4DD] bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-4 border-b border-[#E6E4DD] pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F8F3E6] text-[#85580A]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EBF4F3] text-[#0D6E6E]">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
               <h2 id="test-send-title" className="text-base font-semibold text-[#141619]">
-                Demo Safety Mode — Test Send Confirmation
+                Test Send Confirmation
               </h2>
               <p className="text-xs text-[#666A75]">
-                Founder outreach is disabled. Test sends go only to your own address.
+                Send a preview draft to your own inbox.
               </p>
             </div>
           </div>
@@ -49,7 +49,7 @@ export function TestSendModal({ isOpen, onClose, userEmail, draft, onConfirmTest
                 <div>
                   <p className="font-medium">No personal email saved yet</p>
                   <p className="mt-1 text-xs leading-relaxed">
-                    Demo safety mode requires your own email address before testing a mail client handoff.
+                    Save your email address in your profile before sending a test preview to your inbox.
                   </p>
                   <Link
                     to="/profile"

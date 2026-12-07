@@ -298,7 +298,7 @@ export async function parseResumeBuffer(buffer, originalName, mimeType) {
   const intro = (sections.summary || []).join(' ').slice(0, 420);
 
   if (!name) warnings.push('Could not reliably detect full name; please verify.');
-  if (!email) warnings.push('No email address detected in resume; add yours for demo test-sends.');
+  if (!email) warnings.push('No email address detected in resume; add yours if you want to send test previews.');
   if (skills.length === 0) warnings.push('No technical skills matched; add skills to improve startup matching.');
 
   return {

@@ -219,7 +219,7 @@ router.post('/:id/test-send', sensitiveActionLimiter, requireWorkspace, async (r
     const profile = await CandidateProfile.findOne({ workspaceId: req.workspaceId }).lean();
     if (!profile?.email || !validator.isEmail(profile.email)) {
       return res.status(400).json({
-        error: 'Save your own email address in your profile before using demo test-send.',
+        error: 'Save your email address in your profile before sending a test preview.',
         code: 'USER_EMAIL_MISSING',
       });
     }
@@ -227,7 +227,7 @@ router.post('/:id/test-send', sensitiveActionLimiter, requireWorkspace, async (r
     const requested = String(recipientEmail || '').trim().toLowerCase();
     if (!requested || requested !== profile.email.toLowerCase()) {
       return res.status(403).json({
-        error: `Demo safety mode: Emails can only be test-sent to your own saved address (${profile.email}). Founder outreach is disabled.`,
+        error: `Test sends are restricted to your own saved email address (${profile.email}).`,
         code: 'DEMO_SAFETY_BLOCKED',
       });
     }
