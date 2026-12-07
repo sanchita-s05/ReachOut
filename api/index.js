@@ -1,0 +1,18 @@
+import app from '../server/app.js';
+import { connectDB } from '../server/config/db.js';
+import Company from '../server/models/Company.js';
+import { seedCuratedDatabase } from '../server/seed/seed.js';
+
+let seededOnce = false;
+
+export default async function handler(req, res) {
+  await connectDB();
+  if (!seededOnce) {
+    const count = await Company.countDocuments({ isUserAdded: false });
+    if (count === 0) {
+      await seedCuratedDatabase();
+    }
+    seededOnce = true;
+  }
+  return app(req, res);
+}
